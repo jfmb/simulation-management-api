@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SimulationManagement.Api/SimulationManagement.Api.csproj" />
+    <Project Path="src/SimulationManagement.Application/SimulationManagement.Application.csproj" />
+    <Project Path="src/SimulationManagement.Domain/SimulationManagement.Domain.csproj" />
+    <Project Path="src/SimulationManagement.Infrastructure/SimulationManagement.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SimulationManagement.Tests/SimulationManagement.Tests.csproj" />
+  </Folder>
+</Solution>
