@@ -143,15 +143,20 @@ dotnet build
 
 ### 5. Manage EF migrations manually
 
-The repository pins `dotnet-ef` 10.0.15 in `.config/dotnet-tools.json`. Restore the local tool after checkout, then use the Infrastructure project as the migration target and API as the startup project:
+The repository pins `dotnet-ef` 10.0.15 in `.config/dotnet-tools.json`. Restore the local tool after checkout, then use the Infrastructure project as the migration target and API as the startup project. Apply the committed baseline migration with:
 
 ```bash
 dotnet tool restore
-dotnet tool run dotnet-ef migrations add InitialCreate --project src/SimulationManagement.Infrastructure/SimulationManagement.Infrastructure.csproj --startup-project src/SimulationManagement.Api/SimulationManagement.Api.csproj --output-dir Persistence/Migrations
-dotnet tool run dotnet-ef database update --project src/SimulationManagement.Infrastructure/SimulationManagement.Infrastructure.csproj --startup-project src/SimulationManagement.Api/SimulationManagement.Api.csproj
+dotnet ef database update --project src/SimulationManagement.Infrastructure/SimulationManagement.Infrastructure.csproj --startup-project src/SimulationManagement.Api/SimulationManagement.Api.csproj
 ```
 
-Run `migrations add` when introducing model changes; the current initial migration is intentionally empty because there are no domain entities yet. Database updates are explicit CLI operations and are never applied automatically at API startup.
+When introducing future model changes, create a new migration separately (for example, `AddExperiment`):
+
+```bash
+dotnet ef migrations add AddExperiment --project src/SimulationManagement.Infrastructure/SimulationManagement.Infrastructure.csproj --startup-project src/SimulationManagement.Api/SimulationManagement.Api.csproj --output-dir Persistence/Migrations
+```
+
+The current initial migration is intentionally empty because there are no domain entities yet. Database updates are explicit CLI operations and are never applied automatically at API startup.
 
 ### 6. Run tests
 
@@ -161,7 +166,7 @@ Provider-registration tests do not require PostgreSQL:
 dotnet test --filter "Category!=Integration"
 ```
 
-PostgreSQL integration tests require the healthy Compose database and `ConnectionStrings__DefaultConnection` in the current shell:
+PostgreSQL integration tests require the healthy Compose database, `ConnectionStrings__DefaultConnection` in the current shell, and the committed baseline migration to have already been applied (see the database update command above):
 
 ```bash
 dotnet test --filter "Category=Integration"
