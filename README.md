@@ -79,12 +79,13 @@ The project is under active development.
 - Project dependency references.
 - EF Core and Npgsql dependencies.
 - PostgreSQL development environment using Docker Compose.
+- Infrastructure-owned EF Core context and PostgreSQL readiness endpoint.
+- Manual EF migration workflow and provider/integration tests.
 - Initial repository and development configuration.
 
 **In Progress**
 - Domain model and application use cases.
-- Database context and persistence configuration.
-- Initial API endpoints and automated tests.
+- Business API endpoints and automated tests.
 
 **Planned**
 - Authentication and authorization.
@@ -109,25 +110,30 @@ git clone <https://github.com/jfmb/simulation-management-api>
 cd simulation-management-api
 ```
 
-### 2. Configure environment variables
+### 2. Configure the database connection
 
-Create a `.env` file in the repository root:
+Create a `.env` file in the repository root for Docker Compose:
 
 ```dotenv
 POSTGRES_PASSWORD=your_local_password
 ```
 
+Compose reads `.env` automatically; ASP.NET Core and EF tools do not. In each shell where you run the API, tests, or EF commands, set the connection string externally. This Bash example prompts without echoing the password:
+
+```bash
+read -rsp "PostgreSQL password: " POSTGRES_PASSWORD; echo
+export ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=simulation_management;Username=simulation_user;Password=${POSTGRES_PASSWORD}"
+unset POSTGRES_PASSWORD
+```
+
 ### 3. Start PostgreSQL
 
 ```bash
-docker compose up -d
-```
-
-Check that the database container is healthy:
-
-```bash
+docker compose up -d postgres
 docker compose ps
 ```
+
+Wait for the `postgres` service to report healthy before running database-backed checks.
 
 ### 4. Build the solution
 
@@ -135,13 +141,54 @@ docker compose ps
 dotnet build
 ```
 
-### 5. Run tests
+### 5. Manage EF migrations manually
+
+The repository pins `dotnet-ef` 10.0.15 in `.config/dotnet-tools.json`. Restore the local tool after checkout, then use the Infrastructure project as the migration target and API as the startup project. Apply the committed baseline migration with:
 
 ```bash
-dotnet test
+dotnet tool restore
+dotnet ef database update --project src/SimulationManagement.Infrastructure/SimulationManagement.Infrastructure.csproj --startup-project src/SimulationManagement.Api/SimulationManagement.Api.csproj
 ```
 
-> The database environment is currently available for local development. Application-to-database integration is still under development.
+When introducing future model changes, create a new migration separately (for example, `AddExperiment`):
+
+```bash
+dotnet ef migrations add AddExperiment --project src/SimulationManagement.Infrastructure/SimulationManagement.Infrastructure.csproj --startup-project src/SimulationManagement.Api/SimulationManagement.Api.csproj --output-dir Persistence/Migrations
+```
+
+The current initial migration is intentionally empty because there are no domain entities yet. Database updates are explicit CLI operations and are never applied automatically at API startup.
+
+### 6. Run tests
+
+Provider-registration tests do not require PostgreSQL:
+
+```bash
+dotnet test --filter "Category!=Integration"
+```
+
+PostgreSQL integration tests require the healthy Compose database, `ConnectionStrings__DefaultConnection` in the current shell, and the committed baseline migration to have already been applied (see the database update command above):
+
+```bash
+dotnet test --filter "Category=Integration"
+```
+
+An unfiltered `dotnet test` runs both categories and therefore also requires PostgreSQL.
+
+### 7. Smoke-test API readiness
+
+In the configured shell, start the API:
+
+```bash
+dotnet run --project src/SimulationManagement.Api/SimulationManagement.Api.csproj --urls http://localhost:5080
+```
+
+From another shell where the connection string is configured, request readiness:
+
+```bash
+curl --fail --include http://localhost:5080/health/ready
+```
+
+A reachable PostgreSQL database produces HTTP 200 with body `Healthy`. The endpoint checks database connectivity; it does not apply migrations.
 
 ## Project Context
 
